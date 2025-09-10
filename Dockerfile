@@ -1,0 +1,82 @@
+#
+# BACKEND API LAYER
+#
+
+FROM ghcr.io/southclaws/storyden:1.25.5-backend AS api
+
+FROM docker.io/node:22.17.1-alpine AS base
+
+#
+# DEPENDENCIES LAYER
+#
+
+FROM base AS deps
+
+USER root
+RUN apk add --no-cache libc6-compat
+WORKDIR /storyden
+
+COPY ./package.json ./package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --cache /root/.npm
+
+#
+# BUILDER LAYER
+#
+
+FROM base AS builder
+WORKDIR /storyden
+COPY --from=deps /storyden/node_modules ./node_modules
+COPY . .
+
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV NEXT_BUILD_STANDALONE=true
+
+# NOTE: A regular Next.js build will attempt to do static generation for every
+# page. But we don't want to constantly be adding force-dynamic to every page so
+# this ensures no SSG runs during the Docker build.
+RUN --mount=type=cache,target=/storyden/.next/cache \
+    npm run build -- --experimental-build-mode=compile
+
+#
+# RUNTIME IMAGE
+#
+
+FROM base AS runner
+WORKDIR /storyden
+
+ENV NODE_ENV=production
+
+ENV NEXT_TELEMETRY_DISABLED=1
+
+COPY --from=builder /storyden/public ./public
+
+RUN mkdir .next && mkdir data
+
+COPY --from=api --chown=storyden:storyden /storyden/storyden ./storyden-api
+COPY --from=builder --chown=storyden:storyden /storyden/.next/standalone ./
+COPY --from=builder --chown=storyden:storyden /storyden/.next/static ./.next/static
+
+EXPOSE 8000
+
+ENV PORT=3000
+ENV HOSTNAME="0.0.0.0"
+
+VOLUME [ "/storyden/data" ]
+
+# Instruct the API process to run the Next.js server and proxy requests to it.
+ENV RUN_FRONTEND="server.js"
+ENV PROXY_FRONTEND_ADDRESS="http://localhost:3000"
+
+# The fullstack image uses the backend as a proxy for the frontend, this means
+# that the address for both are the same. Change via -e if deployed publicly.
+ENV PUBLIC_API_ADDRESS="http://localhost:8000"
+ENV PUBLIC_WEB_ADDRESS="http://localhost:8000"
+
+# You won't need to change this ever, if you do then this image is not for you.
+# This tells the Next.js server to make local HTTP requests directly to the API
+# server instead of going via some external network and through the API proxy.
+# This setting is pretty much only used when both services run side by side.
+ENV SSR_API_ADDRESS="http://localhost:8000"
+
+ENTRYPOINT ["/storyden/storyden-api"]

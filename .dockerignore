@@ -1,0 +1,17 @@
+.git
+.github
+.task
+.vscode
+api
+backup
+data
+deployments
+docker
+home
+tests
+
+*.env
+*.exe
+
+./node_modules
+./.next
