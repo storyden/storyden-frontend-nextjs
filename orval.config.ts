@@ -5,7 +5,7 @@ const input = {
   // this you must first build and spin up the provided Docker image or run a
   // local instance of the Storyden image with:
   //
-  // docker run -p 8000:8000 ghcr.io/storyden/storyden
+  // docker run -p 8000:8000 ghcr.io/southclaws/storyden
   //
   // Doing it with the supplied Dockerfile however means you're always using
   // the same version, so if you lock your Dockerfile's top level FROM directive
